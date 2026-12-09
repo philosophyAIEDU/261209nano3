@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { API_BASE, listModels, parseInteraction, runInteraction } from '../src/lib/gemini/client'
+import { GeminiError, redactSecrets, toGeminiError } from '../src/lib/gemini/errors'
+import { buildTransparent } from '../src/lib/gemini/requests'
+
+const KEY = 'AIzaSyTESTKEY_not_real_0123456789abcd'
+
+describe('응답 해석', () => {
+  it('model_output 단계의 이미지·텍스트만 순서대로 추출', () => {
+    const r = parseInteraction({
+      id: 'int_1',
+      steps: [
+        { type: 'thought', content: [{ type: 'image', mime_type: 'image/png', data: 'THOUGHT' }] },
+        { type: 'model_output', content: [{ type: 'text', text: '설명' }, { type: 'image', mime_type: 'image/png', data: 'L0' }, { type: 'image', mime_type: 'image/png', data: 'L1' }] },
+        { type: 'model_output', content: [{ type: 'image', mime_type: 'image/svg+xml', data: 'SVG' }] },
+      ],
+    })
+    expect(r.id).toBe('int_1')
+    expect(r.images.map((i) => i.data)).toEqual(['L0', 'L1', 'SVG'])
+    expect(r.texts).toEqual(['설명'])
+  })
+})
+
+describe('오류 변환과 키 가리기', () => {
+  it('실제로 확인한 잘못된 키 응답(API_KEY_INVALID)을 AUTH로', () => {
+    const e = toGeminiError(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } })
+    expect(e.code).toBe('AUTH')
+  })
+  it('429 → RATE_LIMIT, 403 → PERMISSION, billing 문구 → BILLING', () => {
+    expect(toGeminiError(429, {}).code).toBe('RATE_LIMIT')
+    expect(toGeminiError(403, { error: { status: 'PERMISSION_DENIED', message: 'Permission denied' } }).code).toBe('PERMISSION')
+    expect(toGeminiError(400, { error: { message: 'This model requires billing to be enabled' } }).code).toBe('BILLING')
+  })
+  it('오류 메시지에서 API Key를 가림', () => {
+    expect(redactSecrets(`bad key ${KEY} here`)).not.toContain(KEY)
+    expect(redactSecrets('https://x?key=abc123&y=1')).toContain('key=[REDACTED]')
+    const e = toGeminiError(400, { error: { message: `invalid ${KEY}` } }, KEY)
+    expect(e.detail).not.toContain(KEY)
+  })
+})
+
+describe('전송 방식', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('키는 헤더로만, URL에는 넣지 않음', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ models: [{ name: 'models/gemini-nano-banana-3' }] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const models = await listModels({ apiKey: KEY })
+    expect(models[0].id).toBe('gemini-nano-banana-3')
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url.startsWith(`${API_BASE}/models`)).toBe(true)
+    expect(url).not.toContain(KEY)
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY)
+    expect(init.credentials).toBe('omit')
+  })
+
+  it('키 없이 호출하면 네트워크 요청 없이 NO_KEY', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(runInteraction(buildTransparent({ prompt: 'x' }), 'transparent', { apiKey: '' })).rejects.toMatchObject({ code: 'NO_KEY' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('이미지가 없는 응답은 실패로 처리 (가짜 결과를 만들지 않음)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: 'no' }] }] }), { status: 200 })))
+    await expect(runInteraction(buildTransparent({ prompt: 'x' }), 'transparent', { apiKey: KEY })).rejects.toBeInstanceOf(GeminiError)
+  })
+
+  it('레이어가 1장뿐이면 레이어 분리 실패로 처리', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/png', data: 'A' }] }] }), { status: 200 })))
+    await expect(runInteraction(buildTransparent({ prompt: 'x' }), 'layer_decomposition', { apiKey: KEY })).rejects.toMatchObject({ code: 'LAYER_FAILED' })
+  })
+
+  it('네트워크 오류 메시지에도 키가 남지 않음', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError(`failed for ${KEY}`) }))
+    try {
+      await listModels({ apiKey: KEY })
+    } catch (e) {
+      expect((e as GeminiError).code).toBe('NETWORK')
+      expect(JSON.stringify(e) + String((e as GeminiError).detail)).not.toContain(KEY)
+    }
+  })
+})
