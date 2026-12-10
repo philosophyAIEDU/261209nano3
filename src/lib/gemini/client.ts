@@ -44,7 +44,9 @@ async function request(path: 'models' | 'interactions', init: RequestInit, opts:
       headers: {
         'x-goog-api-key': opts.apiKey,
         'Content-Type': 'application/json',
-        'Api-Revision': API_REVISION,
+        // Google API의 CORS 사전 요청은 Api-Revision 헤더를 허용하지 않습니다(실측: 403).
+        // 브라우저 직접 연결에서는 보내지 않고, Netlify 경유일 때만 서버 함수가 붙입니다.
+        ...(transport === 'netlify' ? { 'Api-Revision': API_REVISION } : {}),
         ...(init.headers ?? {}),
       },
     })

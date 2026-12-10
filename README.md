@@ -93,7 +93,7 @@ docs/              API-SUPPORT.md, EDUCATION-GUIDE.md
 | 항목 | 상태 |
 |---|---|
 | 실제 Nano Banana 3 호출(모든 AI 실습) | **미검증** — 개발 중 사용자 키가 제공되지 않아 실제 호출을 하지 않았습니다. 요청 형식은 공식 문서와 대조했고 단위 테스트로 확인했습니다. |
-| 브라우저 → Google 직접 호출의 CORS | **미검증** — 개발 환경의 네트워크 프록시가 사전 요청(OPTIONS)을 막아 판단할 수 없었습니다. 막히면 ‘Netlify Functions 경유’로 전환하세요. |
+| 브라우저 → Google 직접 호출의 CORS | **확인됨(2026-12-10)** — Google은 `x-goog-api-key`, `content-type` 헤더만 허용하고 `Api-Revision` 헤더가 있으면 사전 요청을 403으로 거절합니다. 그래서 직접 연결에서는 `Api-Revision`을 보내지 않습니다(이전 버전의 ‘Failed to fetch’ 원인). 브라우저에서 잘못된 키로 호출해 Google의 `API key not valid` 응답을 받는 것까지 확인했습니다. |
 | Google Cloud(Vertex AI) 문서 | 문서 사이트에 접속할 수 없어 확인하지 못했습니다. 이 앱은 Gemini Developer API(AI Studio 키)만 사용합니다. |
 | 레이어 분해·8K 업스케일을 Netlify 경유로 호출 | Netlify 동기 함수 제한(60초, 요청 약 6MB)을 넘을 수 있어 지원하지 않는 것으로 안내합니다. 직접 연결을 사용하세요. |
 | 가격 표시 | 가격은 변동되므로 금액을 표시하지 않고 공식 가격 페이지로 연결합니다. |

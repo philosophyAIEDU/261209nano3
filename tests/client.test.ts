@@ -54,6 +54,24 @@ describe('전송 방식', () => {
     expect(init.credentials).toBe('omit')
   })
 
+  it('직접 연결은 Google CORS가 허용하는 헤더(x-goog-api-key, content-type)만 보냄', async () => {
+    // 실측: 사전 요청에 api-revision이 있으면 Google이 403을 돌려 브라우저가 'Failed to fetch'로 막음
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ models: [] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await listModels({ apiKey: KEY })
+    const names = Object.keys((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers as object).map((h) => h.toLowerCase()).sort()
+    expect(names).toEqual(['content-type', 'x-goog-api-key'])
+  })
+
+  it('Netlify 경유는 같은 출처 /api/gemini 로 보내고 Api-Revision을 붙임', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ models: [] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await listModels({ apiKey: KEY, transport: 'netlify' })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url.startsWith('/api/gemini/models')).toBe(true)
+    expect((init.headers as Record<string, string>)['Api-Revision']).toBeTruthy()
+  })
+
   it('키 없이 호출하면 네트워크 요청 없이 NO_KEY', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

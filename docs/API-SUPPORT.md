@@ -21,7 +21,7 @@
 |---|---|---|
 | 엔드포인트 | `POST https://generativelanguage.googleapis.com/v1beta/interactions` | 이미지 생성 문서 REST 예시 |
 | 인증 | 헤더 `x-goog-api-key: <키>` (URL 쿼리에 넣지 않음) | 문서 REST 예시 |
-| 추가 헤더 | `Content-Type: application/json`, `Api-Revision: 2026-05-20` | 문서 REST 예시 |
+| 추가 헤더 | `Content-Type: application/json`. `Api-Revision: 2026-05-20`은 Netlify 경유일 때만 서버 함수가 붙입니다(아래 5절). | 이미지 생성 문서 REST 예시. API 레퍼런스(aistudio.google.com/api-reference/interactions-api)에는 이 헤더가 언급되지 않으며, 레퍼런스의 응답도 `steps[]` → `model_output` 형식입니다. |
 | 본문 | snake_case: `model`, `input`(문자열 또는 블록 배열 `{type:'text'}` / `{type:'image', mime_type, data, annotations?}`), `response_format`, `generation_config`, `response_modalities`, `previous_interaction_id` | 문서 |
 | 응답 | `steps[]` 중 `type: 'model_output'` 단계의 `content[]` 블록(이미지: `data`, `mime_type`) | 문서 |
 | 연결 확인 | `GET https://generativelanguage.googleapis.com/v1beta/models` | Gemini API의 표준 models.list REST. 이미지 생성 문서 자체에는 없으므로 ‘연결 확인’ 용도로만 사용하며 결과를 기능 지원 근거로 쓰지 않습니다. |
@@ -57,7 +57,7 @@
 
 | 경로 | 동작 | 상태 |
 |---|---|---|
-| 직접 연결(기본) | 브라우저 → `generativelanguage.googleapis.com` | CORS **미검증**: 개발 환경 네트워크 프록시가 사전 요청(OPTIONS)을 차단해 판단 불가. 실패 시 오류 안내에서 Netlify 경유를 권합니다. |
+| 직접 연결(기본) | 브라우저 → `generativelanguage.googleapis.com` | CORS **확인됨(2026-12-10 실측)**: 사전 요청 응답의 `access-control-allow-headers`는 `x-goog-api-key,content-type`. `api-revision`을 포함하면 403 → 브라우저에서 ‘Failed to fetch’. 따라서 직접 연결은 `Api-Revision` 없이 보냅니다. 이 경우 응답 형식이 레퍼런스와 다르면 앱은 가짜 결과 없이 ‘이미지 없음’ 오류로 처리하니, 그때는 Netlify 경유를 사용하세요. |
 | Netlify Functions 경유(선택) | 브라우저 → `/api/gemini/{models|interactions}` → Google | 허용 목록(`GET models`, `POST interactions`)만 중계. 키를 일시 수신하지만 저장·기록하지 않음. 오류 시 키 없는 고정 메시지. |
 
 Netlify 제한(공식 문서): 동기 함수 60초, 버퍼 요청/응답 6MB(바이너리 약 4.5MB), 스트리밍 응답 20MB, 백그라운드 함수 15분이지만 응답을 돌려줄 수 없음. 따라서 중계 함수는 4.5MB 초과 요청을 거부하고, 레이어 분해·대용량 업스케일은 직접 연결을 권장합니다.
