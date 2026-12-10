@@ -108,6 +108,7 @@ docs/              API-SUPPORT.md, EDUCATION-GUIDE.md
 - 콘솔·서버 로그에 기록하지 않으며 오류 응답에서 키 패턴을 제거합니다.
 - 기본 경로: 브라우저 → `generativelanguage.googleapis.com` (HTTPS, `x-goog-api-key` 헤더). 그 외 외부 서버로 키를 보내지 않습니다(CSP `connect-src`로도 제한).
 - 선택 경로 ‘Netlify Functions 경유’: 이 사이트의 서버 함수가 요청을 중계하는 동안 **키를 일시적으로 수신**합니다. 함수는 키를 저장·기록하지 않고 Google로만 전달합니다(설정 화면에 명시).
+- Google로 보내는 요청에는 Referer로 **사이트 주소(origin)만** 담깁니다(경로·쿼리·키 없음). 키에 ‘웹사이트 제한’을 걸어 둔 경우 Google이 이 값으로 허용 여부를 판단합니다.
 - 연결 해제 시 메모리에서 키를 지웁니다. 운영자 공용 키는 없습니다.
 
 ## 6. 테스트 결과 (실제 실행)
@@ -198,6 +199,13 @@ netlify deploy --build --prod
 ### Netlify 제한 (공식 문서 기준)
 - 동기 함수 실행 60초, 요청 본문 약 6MB(바이너리 약 4.5MB) → 중계 함수는 4.5MB 초과 요청을 거부합니다.
 - 오래 걸리는 레이어 분해(최대 수 분)와 대용량 업스케일은 직접 연결을 사용하세요.
+
+### ‘권한이 없습니다(403)’ 오류가 날 때
+오류 아래 ‘Google 응답’의 대괄호 안 원인 코드를 확인하세요.
+- `API_KEY_HTTP_REFERRER_BLOCKED` — 키의 웹사이트 제한에 배포 주소(예: `https://내사이트.netlify.app/*`)를 추가
+- `API_KEY_SERVICE_BLOCKED` — 키의 API 제한에 Generative Language API 추가
+- `SERVICE_DISABLED` — 프로젝트에서 Generative Language API 사용 설정
+- 가장 간단한 해결: [Google AI Studio](https://aistudio.google.com/apikey)에서 제한 없는 새 키 만들기
 
 ### 학생에게 교재 배포
 교재 만들기 → 내보내기 → **프로젝트 ZIP**. ZIP 안의 `student/` 폴더를 [Netlify Drop](https://app.netlify.com/drop)에 끌어다 놓으면 학생용 주소가 생깁니다. 또는 학생용 HTML 파일 하나를 LMS에 올려도 됩니다.

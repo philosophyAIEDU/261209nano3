@@ -39,7 +39,9 @@ async function request(path: 'models' | 'interactions', init: RequestInit, opts:
     const res = await fetch(url, {
       ...init,
       signal: ctrl.signal,
-      referrerPolicy: 'no-referrer',
+      // 사이트 주소(origin)만 Referer로 보냅니다. 키에 ‘웹사이트 제한’이 있으면 Google이 이 값으로 허용 여부를 판단합니다.
+      // (no-referrer로 두면 제한된 키는 항상 403이 됩니다.) 경로·쿼리·키는 포함되지 않습니다.
+      referrerPolicy: 'origin',
       credentials: 'omit',
       headers: {
         'x-goog-api-key': opts.apiKey,

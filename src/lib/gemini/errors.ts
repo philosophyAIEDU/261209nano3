@@ -5,6 +5,9 @@ export type GeminiErrorCode =
   | 'AUTH'
   | 'BILLING'
   | 'PERMISSION'
+  | 'REFERRER_BLOCKED'
+  | 'API_RESTRICTED'
+  | 'SERVICE_DISABLED'
   | 'MODEL_NOT_FOUND'
   | 'UNSUPPORTED'
   | 'RATE_LIMIT'
@@ -24,7 +27,10 @@ export const ERROR_TEXT: Record<GeminiErrorCode, { title: string; help: string }
   NO_KEY: { title: 'API Key가 입력되지 않았습니다.', help: '오른쪽 위 ‘Gemini API 설정’에서 본인의 API Key를 연결해 주세요. 예제 체험은 API Key 없이도 할 수 있습니다.' },
   AUTH: { title: 'API Key 인증에 실패했습니다.', help: '키를 복사할 때 앞뒤 공백이나 일부 글자가 빠지지 않았는지 확인하고, Google AI Studio에서 키가 유효한지 확인해 주세요.' },
   BILLING: { title: '결제 설정이 필요합니다.', help: '이 모델이나 기능은 무료 등급에서 사용할 수 없을 수 있습니다. Google AI Studio의 프로젝트 결제(Billing) 설정을 확인해 주세요.' },
-  PERMISSION: { title: '이 API Key로는 해당 작업에 접근할 권한이 없습니다.', help: 'API Key가 속한 Google Cloud 프로젝트에서 Generative Language API가 허용되어 있는지, 키 사용 제한(API 제한·웹사이트 제한)이 설정되어 있지 않은지 확인해 주세요.' },
+  PERMISSION: { title: '이 API Key로는 해당 작업에 접근할 권한이 없습니다.', help: 'API Key가 속한 Google Cloud 프로젝트에서 Generative Language API가 허용되어 있는지, 키 사용 제한(API 제한·웹사이트 제한)이 설정되어 있지 않은지 확인해 주세요. 아래 ‘Google 응답’에 원인이 적혀 있습니다. 가장 간단한 해결은 Google AI Studio(aistudio.google.com/apikey)에서 제한 없는 새 키를 만드는 것입니다.' },
+  REFERRER_BLOCKED: { title: 'API Key의 ‘웹사이트 제한’ 때문에 요청이 거절되었습니다.', help: 'Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보 → 이 키 → ‘애플리케이션 제한사항’에서 웹사이트 목록에 이 사이트 주소를 추가하세요(예: https://내사이트.netlify.app/*). 또는 제한을 ‘없음’으로 바꾸세요. 반영까지 몇 분 걸릴 수 있습니다.' },
+  API_RESTRICTED: { title: 'API Key의 ‘API 제한’에 Generative Language API가 빠져 있습니다.', help: 'Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보 → 이 키 → ‘API 제한사항’에서 Generative Language API를 허용 목록에 추가하거나 ‘키 제한 안함’으로 바꾸세요. 가장 간단한 방법은 Google AI Studio(aistudio.google.com/apikey)에서 새 키를 만드는 것입니다.' },
+  SERVICE_DISABLED: { title: '이 키의 Google Cloud 프로젝트에서 Generative Language API가 꺼져 있습니다.', help: 'Google Cloud 콘솔 → API 및 서비스 → 라이브러리에서 ‘Generative Language API’를 찾아 ‘사용’을 누르세요. 또는 Google AI Studio(aistudio.google.com/apikey)에서 새 키를 만들면 자동으로 켜집니다. 켠 뒤 몇 분 후 다시 시도해 주세요.' },
   MODEL_NOT_FOUND: { title: '요청한 모델에 접근할 수 없습니다.', help: '이 API Key의 프로젝트에서 해당 모델이 제공되지 않거나 아직 열리지 않았을 수 있습니다. ‘Gemini API 설정’에서 이용 가능한 모델을 확인해 주세요.' },
   UNSUPPORTED: { title: '현재 API에서 지원하지 않는 기능 또는 옵션입니다.', help: '선택한 모델·옵션 조합이 지원되지 않습니다. docs/API-SUPPORT.md 또는 챕터의 ‘조금 더 깊이 공부하기’를 참고해 주세요.' },
   RATE_LIMIT: { title: 'API 요청 한도를 초과했습니다.', help: '잠시 후 다시 시도해 주세요. 자동으로 다시 요청하지 않습니다. 계속 발생하면 프로젝트의 사용량 한도를 확인해 주세요.' },
@@ -73,6 +79,10 @@ interface GoogleErrorBody {
   }
 }
 
+function detailOf(message: string, reasons: string[]): string {
+  return reasons.length ? `${message} [${reasons.join(', ')}]` : message
+}
+
 /** HTTP 상태와 Google 오류 본문을 GeminiError로 변환합니다. */
 export function toGeminiError(status: number, body: unknown, key?: string): GeminiError {
   const err = (body as GoogleErrorBody | undefined)?.error
@@ -88,7 +98,11 @@ export function toGeminiError(status: number, body: unknown, key?: string): Gemi
   if (status === 429 || statusText === 'RESOURCE_EXHAUSTED') return new GeminiError('RATE_LIMIT', message, status)
   if (status === 413 || lower.includes('payload') || lower.includes('too large')) return new GeminiError('TOO_LARGE', message, status)
   if (status === 404 || statusText === 'NOT_FOUND') return new GeminiError('MODEL_NOT_FOUND', message, status)
-  if (status === 403 || statusText === 'PERMISSION_DENIED') return new GeminiError('PERMISSION', message, status)
+  if (reasons.includes('API_KEY_HTTP_REFERRER_BLOCKED') || lower.includes('referer')) return new GeminiError('REFERRER_BLOCKED', detailOf(message, reasons), status)
+  if (reasons.includes('API_KEY_SERVICE_BLOCKED')) return new GeminiError('API_RESTRICTED', detailOf(message, reasons), status)
+  if (reasons.includes('SERVICE_DISABLED') || lower.includes('has not been used in project') || lower.includes('is disabled'))
+    return new GeminiError('SERVICE_DISABLED', detailOf(message, reasons), status)
+  if (status === 403 || statusText === 'PERMISSION_DENIED') return new GeminiError('PERMISSION', detailOf(message || statusText || 'HTTP 403', reasons), status)
   if (status === 401 || statusText === 'UNAUTHENTICATED') return new GeminiError('AUTH', message, status)
   if (status === 504 || statusText === 'DEADLINE_EXCEEDED') return new GeminiError('TIMEOUT', message, status)
   if (status === 400 || statusText === 'INVALID_ARGUMENT' || statusText === 'FAILED_PRECONDITION') {

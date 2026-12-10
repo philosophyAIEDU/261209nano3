@@ -31,6 +31,16 @@ describe('오류 변환과 키 가리기', () => {
     expect(toGeminiError(403, { error: { status: 'PERMISSION_DENIED', message: 'Permission denied' } }).code).toBe('PERMISSION')
     expect(toGeminiError(400, { error: { message: 'This model requires billing to be enabled' } }).code).toBe('BILLING')
   })
+  it('403의 원인(웹사이트 제한·API 제한·API 꺼짐)을 구분하고 reason을 함께 보여 줌', () => {
+    const e403 = (reason: string, message: string) => toGeminiError(403, { error: { code: 403, message, status: 'PERMISSION_DENIED', details: [{ reason }] } }, KEY)
+    expect(e403('API_KEY_HTTP_REFERRER_BLOCKED', 'Requests from referer <empty> are blocked.').code).toBe('REFERRER_BLOCKED')
+    expect(e403('API_KEY_SERVICE_BLOCKED', 'Requests to this API method are blocked.').code).toBe('API_RESTRICTED')
+    expect(e403('SERVICE_DISABLED', 'Generative Language API has not been used in project 1 before or it is disabled.').code).toBe('SERVICE_DISABLED')
+    const other = e403('SOMETHING_ELSE', 'Permission denied')
+    expect(other.code).toBe('PERMISSION')
+    expect(other.detail).toContain('SOMETHING_ELSE')
+  })
+
   it('오류 메시지에서 API Key를 가림', () => {
     expect(redactSecrets(`bad key ${KEY} here`)).not.toContain(KEY)
     expect(redactSecrets('https://x?key=abc123&y=1')).toContain('key=[REDACTED]')
@@ -52,6 +62,7 @@ describe('전송 방식', () => {
     expect(url).not.toContain(KEY)
     expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY)
     expect(init.credentials).toBe('omit')
+    expect(init.referrerPolicy).toBe('origin') // 웹사이트 제한 키를 위해 사이트 주소만 전송
   })
 
   it('직접 연결은 Google CORS가 허용하는 헤더(x-goog-api-key, content-type)만 보냄', async () => {

@@ -44,6 +44,8 @@ export default async (req: Request): Promise<Response> => {
         'x-goog-api-key': key,
         'content-type': 'application/json',
         'api-revision': req.headers.get('api-revision') ?? '2026-05-20',
+        // 키에 ‘웹사이트 제한’이 있을 때를 위해 브라우저가 보낸 사이트 주소(Referer)를 그대로 전달합니다.
+        ...(req.headers.get('referer') ? { referer: req.headers.get('referer')! } : {}),
       },
     })
     return new Response(upstream.body, {
