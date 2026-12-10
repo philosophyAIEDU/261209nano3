@@ -25,7 +25,9 @@ function endpoint(path: 'models' | 'interactions', transport: Transport): string
 async function request(path: 'models' | 'interactions', init: RequestInit, opts: CallOptions): Promise<unknown> {
   if (!opts.apiKey) throw new GeminiError('NO_KEY')
   const transport = opts.transport ?? 'direct'
-  const timeoutMs = opts.timeoutMs ?? 330_000
+  const timeoutMs = opts.timeoutMs ?? 600_000 // 레이어 분리 등은 수 분 걸릴 수 있음(문서: 300초 이상 권장)
+  const started = Date.now()
+  const secs = () => Math.round((Date.now() - started) / 1000)
   const ctrl = new AbortController()
   const onAbort = () => ctrl.abort()
   opts.signal?.addEventListener('abort', onAbort)
@@ -59,11 +61,16 @@ async function request(path: 'models' | 'interactions', init: RequestInit, opts:
     } catch {
       body = { error: { message: text.slice(0, 300) } }
     }
-    if (!res.ok) throw toGeminiError(res.status, body, opts.apiKey)
+    if (!res.ok) {
+      // Netlify 동기 함수 60초 제한에 걸리면 Google 응답 대신 게이트웨이 오류가 옵니다.
+      if (transport === 'netlify' && [502, 503, 504].includes(res.status) && (secs() >= 50 || /time(d)? ?out/i.test(text)))
+        throw new GeminiError('PROXY_TIMEOUT', `${secs()}초 후 HTTP ${res.status} (경로: Netlify Functions 경유)`, res.status)
+      throw toGeminiError(res.status, body, opts.apiKey)
+    }
     return body
   } catch (e) {
     if (e instanceof GeminiError) throw e
-    if (timedOut) throw new GeminiError('TIMEOUT')
+    if (timedOut) throw new GeminiError('TIMEOUT', `${secs()}초 동안 응답이 없어 중단했습니다 (경로: ${transport === 'netlify' ? 'Netlify Functions 경유' : '직접 연결'})`)
     if ((e as Error)?.name === 'AbortError') throw new GeminiError('ABORTED')
     throw new GeminiError('NETWORK', redactSecrets(String((e as Error)?.message ?? e), opts.apiKey))
   } finally {

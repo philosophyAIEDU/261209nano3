@@ -83,6 +83,16 @@ describe('전송 방식', () => {
     expect((init.headers as Record<string, string>)['Api-Revision']).toBeTruthy()
   })
 
+  it('Netlify 경유에서 게이트웨이 시간 초과(504 timed out)는 60초 제한 안내로', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Task timed out after 60.00 seconds', { status: 504 })))
+    await expect(runInteraction(buildTransparent({ prompt: 'x' }), 'transparent', { apiKey: KEY, transport: 'netlify' })).rejects.toMatchObject({ code: 'PROXY_TIMEOUT' })
+  })
+
+  it('브라우저 쪽 시간 초과는 걸린 시간과 경로를 함께 알려 줌', async () => {
+    vi.stubGlobal('fetch', vi.fn((_u: string, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))))))
+    await expect(runInteraction(buildTransparent({ prompt: 'x' }), 'transparent', { apiKey: KEY, timeoutMs: 20 })).rejects.toMatchObject({ code: 'TIMEOUT', detail: expect.stringContaining('직접 연결') })
+  })
+
   it('키 없이 호출하면 네트워크 요청 없이 NO_KEY', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

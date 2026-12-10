@@ -13,6 +13,7 @@ export type GeminiErrorCode =
   | 'RATE_LIMIT'
   | 'TOO_LARGE'
   | 'TIMEOUT'
+  | 'PROXY_TIMEOUT'
   | 'NETWORK'
   | 'BAD_REQUEST'
   | 'NO_IMAGE'
@@ -36,6 +37,7 @@ export const ERROR_TEXT: Record<GeminiErrorCode, { title: string; help: string }
   RATE_LIMIT: { title: 'API 요청 한도를 초과했습니다.', help: '잠시 후 다시 시도해 주세요. 자동으로 다시 요청하지 않습니다. 계속 발생하면 프로젝트의 사용량 한도를 확인해 주세요.' },
   TOO_LARGE: { title: '파일 크기가 너무 큽니다.', help: '이미지는 약 14MB(요청 본문 약 20MB) 이하로 준비해 주세요. 큰 이미지는 크기를 줄여 업로드해 주세요.' },
   TIMEOUT: { title: '요청 시간이 초과되었습니다.', help: '레이어 분리, 4K·8K, SVG 작업은 수 분이 걸릴 수 있습니다. 네트워크 상태를 확인한 뒤 직접 다시 실행해 주세요. (비용이 발생했을 수 있습니다.)' },
+  PROXY_TIMEOUT: { title: 'Netlify 경유 요청이 60초 제한에 걸려 끊어졌습니다.', help: 'Netlify Functions는 요청 하나를 최대 60초까지만 기다립니다. Nano Banana 3의 이미지 생성·편집은 이보다 오래 걸릴 수 있습니다. ‘Gemini API 설정 → 요청 경로’를 ‘브라우저 → Google 직접 (권장)’으로 바꾼 뒤 직접 다시 실행해 주세요. (Google 쪽에서는 처리가 끝나 비용이 발생했을 수 있습니다.)' },
   NETWORK: { title: '네트워크 오류가 발생했습니다.', help: '인터넷 연결을 확인해 주세요. 브라우저 확장 프로그램, 회사·학교 방화벽, 또는 브라우저의 교차 출처(CORS) 정책이 Google API 직접 연결을 막고 있을 수 있습니다. 계속되면 ‘Gemini API 설정 → 요청 경로’를 ‘Netlify Functions 경유’로 바꿔 다시 시도해 보세요(배포된 사이트에서만 동작, 60초·20MB 제한).' },
   BAD_REQUEST: { title: '요청 형식이 올바르지 않습니다.', help: '이미지 형식·크기나 옵션 조합을 확인해 주세요.' },
   NO_IMAGE: { title: '이미지 생성에 실패했습니다.', help: 'AI가 이미지를 반환하지 않았습니다. 프롬프트를 조금 바꿔 다시 시도해 보세요.' },
